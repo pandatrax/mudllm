@@ -19,7 +19,7 @@ def test_strips_do_will_negotiation():
     client._send = lambda data: sent.append(data)
     data = bytes([IAC, DO, 24]) + b"hi" + bytes([IAC, WILL, 1])
     assert client._strip_negotiation(data) == "hi"
-    assert sent, "expected a negotiation reply to be sent"
+    assert not sent, "negotiation should be ignored, not replied to"
 
 
 def test_strips_subnegotiation_block():
