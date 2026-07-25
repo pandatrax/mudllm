@@ -4,7 +4,7 @@ import sys
 
 from dotenv import load_dotenv
 
-from .agent import Agent
+from .agent import Agent, OllamaAgent
 from .config import Config
 from .memory import Memory
 from .telnet_client import TelnetClient
@@ -25,13 +25,21 @@ def login(client: TelnetClient, config: Config) -> str:
     return banner
 
 
+def build_agent(config: Config) -> Agent | OllamaAgent:
+    if config.llm_backend == "ollama":
+        return OllamaAgent(config.ollama_host, config.ollama_model, config.max_tokens)
+    if config.llm_backend == "anthropic":
+        if not config.anthropic_api_key:
+            sys.exit("Set ANTHROPIC_API_KEY in the environment.")
+        return Agent(config.anthropic_api_key, config.model, config.max_tokens)
+    sys.exit(f"Unknown MUDLLM_BACKEND {config.llm_backend!r}, expected 'anthropic' or 'ollama'.")
+
+
 def run(config: Config) -> None:
     if not config.character_name or not config.character_password:
         sys.exit("Set MUD_CHARACTER_NAME and MUD_CHARACTER_PASSWORD in the environment.")
-    if not config.anthropic_api_key:
-        sys.exit("Set ANTHROPIC_API_KEY in the environment.")
 
-    agent = Agent(config.anthropic_api_key, config.model, config.max_tokens)
+    agent = build_agent(config)
     memory = Memory()
     transcript = Transcript(config.transcript_dir)
 

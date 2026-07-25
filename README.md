@@ -30,6 +30,21 @@ Use a dedicated, disposable player character, not an admin/creator
 account - the agent plays as a normal adventurer and shouldn't have
 creator commands available to it.
 
+### Using Ollama instead of Anthropic
+
+For testing without burning Anthropic API calls, point the harness at an
+Ollama server instead:
+
+```
+MUDLLM_BACKEND=ollama
+MUDLLM_OLLAMA_HOST=http://192.168.1.182:11434
+MUDLLM_OLLAMA_MODEL=qwen2.5:7b
+```
+
+`ANTHROPIC_API_KEY` isn't needed in this mode. Model quality varies a lot
+here - this is for exercising the harness itself, not for judging how
+well an LLM plays.
+
 ## Running
 
 ```
