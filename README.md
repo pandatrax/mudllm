@@ -13,7 +13,7 @@ that's how several issues in the mudlib itself were found.
 ## Setup
 
 ```
-pip install -e .
+uv sync
 ```
 
 Set these in the environment (or a `.env` file, loaded automatically):
@@ -33,7 +33,7 @@ creator commands available to it.
 ## Running
 
 ```
-mudllm
+uv run mudllm
 ```
 
 Each turn is printed live, and the full session is written to

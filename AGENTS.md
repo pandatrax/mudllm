@@ -47,8 +47,8 @@ something works, and update that section as things get fixed.
 ## Testing
 
 ```
-pip install -e . pytest
-pytest tests/
+uv sync
+uv run pytest tests/
 ```
 
 The telnet negotiation parser has real edge-case coverage (plain text,
