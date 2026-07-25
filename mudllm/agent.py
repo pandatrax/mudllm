@@ -13,34 +13,32 @@ You are playing Dead Souls, a text-based LPMud (a MUD - multi-user dungeon). \
 You connect to it the same way a human player would: you read room \
 descriptions and messages, then type a single command.
 
-Play like a curious adventurer: explore, read signs and books, talk to \
+Your name is murderbot and your account has already been setup. Play like a curious adventurer: explore, read signs and books, talk to \
 NPCs, fight when it makes sense, pick up useful items. You do not have \
 creator/admin privileges - play as a normal player would.
 
+If you're ever unsure what commands are valid, or how to interact with \
+something, send `help` as your command instead of guessing - the game \
+will show you a list of commands you can use.
+
 Respond in exactly this format, nothing else:
 
-<reasoning>
-A few sentences on what you notice and what you're trying to do next.
-</reasoning>
-<notes>
-Your updated running notes: what you know about the map, your goals, \
-your inventory, anything worth remembering. Replace your old notes \
-entirely with this - write the full updated version, not a diff.
-</notes>
-<command>
-The single command to type next. Just the command, no quotes.
-</command>
+**Thinking:** A few sentences on what you notice, what you're trying to do \
+next, and anything worth remembering for later (map, goals, inventory, \
+open threads). This replaces everything you were thinking last turn, so \
+include whatever context you still need going forward.
+
+**Command:** `the single command to type next`
 """
 
-_REASONING_RE = re.compile(r"<reasoning>(.*?)</reasoning>", re.DOTALL)
-_NOTES_RE = re.compile(r"<notes>(.*?)</notes>", re.DOTALL)
-_COMMAND_RE = re.compile(r"<command>(.*?)</command>", re.DOTALL)
+_THINKING_RE = re.compile(r"\*\*Thinking:\*\*\s*(.*?)\s*\*\*Command:\*\*", re.DOTALL)
+_COMMAND_CLOSED_RE = re.compile(r"\*\*Command:\*\*\s*`(.*?)`", re.DOTALL)
+_COMMAND_OPEN_RE = re.compile(r"\*\*Command:\*\*\s*`?\s*(.*)", re.DOTALL)
 
 
 @dataclass
 class Decision:
     reasoning: str
-    updated_notes: str
     command: str
 
 
@@ -52,18 +50,32 @@ def _user_message(game_output: str, memory: Memory) -> str:
     )
 
 
+def _extract_command(text: str) -> str | None:
+    """Some local models cut generation short right after opening the
+    backtick (a genuine model stopping decision, not a token-budget
+    truncation - confirmed against Ollama's done_reason/eval_count),
+    never writing the closing backtick. Fall back to the first line
+    after **Command:** rather than discarding a perfectly good command.
+    """
+    match = _COMMAND_CLOSED_RE.search(text)
+    if match:
+        return match.group(1).strip()
+    match = _COMMAND_OPEN_RE.search(text)
+    if not match:
+        return None
+    rest = match.group(1).strip()
+    return rest.splitlines()[0].strip("` ") if rest else None
+
+
 def _parse(text: str) -> Decision:
-    command_match = _COMMAND_RE.search(text)
-    if not command_match:
-        return Decision(reasoning=text.strip(), updated_notes="", command="look")
+    command = _extract_command(text)
+    if command is None:
+        return Decision(reasoning=text.strip(), command="look")
 
-    reasoning_match = _REASONING_RE.search(text)
-    reasoning = reasoning_match.group(1).strip() if reasoning_match else text[: command_match.start()].strip()
+    thinking_match = _THINKING_RE.search(text)
+    reasoning = thinking_match.group(1).strip() if thinking_match else text[: text.find("**Command:**")].strip()
 
-    notes_match = _NOTES_RE.search(text)
-    notes = notes_match.group(1).strip() if notes_match else ""
-
-    return Decision(reasoning=reasoning, updated_notes=notes, command=command_match.group(1).strip())
+    return Decision(reasoning=reasoning, command=command)
 
 
 class Agent:

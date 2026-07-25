@@ -67,5 +67,7 @@ worth revisiting:
 - No log-diffing/bug-catching integration yet (tailing the mudlib's
   `log/runtime` for new warnings/errors correlated with what the agent
   just did).
-- No handling yet for the game asking a yes/no question, a pager
-  ("press enter to continue"), or similar non-command prompts.
+- Pager prompts (Dead Souls' `NN%:` paging interface, e.g. shown by
+  `help`) are auto-dismissed with `q` before reaching the agent - see
+  `cli.run()`. No handling yet for a yes/no question or other
+  non-command prompts the game might ask.
