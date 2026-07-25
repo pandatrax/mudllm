@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 import anthropic
+import httpx
 
 from .memory import Memory
 
@@ -41,30 +42,66 @@ class Decision:
     command: str
 
 
+def _user_message(game_output: str, memory: Memory) -> str:
+    return (
+        f"Your notes so far:\n{memory.notes or '(none yet)'}\n\n"
+        f"Recent history:\n{memory.recent_history_text() or '(start of session)'}\n\n"
+        f"Latest game output:\n{game_output}"
+    )
+
+
+def _parse(text: str) -> Decision:
+    match = _TAG_RE.search(text)
+    if not match:
+        return Decision(reasoning=text.strip(), updated_notes="", command="look")
+    reasoning, notes, command = (group.strip() for group in match.groups())
+    return Decision(reasoning=reasoning, updated_notes=notes, command=command)
+
+
 class Agent:
+    """Anthropic-backed agent - the default, for actual play."""
+
     def __init__(self, api_key: str, model: str, max_tokens: int = 1024) -> None:
         self.client = anthropic.Anthropic(api_key=api_key)
         self.model = model
         self.max_tokens = max_tokens
 
     def decide(self, game_output: str, memory: Memory) -> Decision:
-        user_message = (
-            f"Your notes so far:\n{memory.notes or '(none yet)'}\n\n"
-            f"Recent history:\n{memory.recent_history_text() or '(start of session)'}\n\n"
-            f"Latest game output:\n{game_output}"
-        )
         response = self.client.messages.create(
             model=self.model,
             max_tokens=self.max_tokens,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user_message}],
+            messages=[{"role": "user", "content": _user_message(game_output, memory)}],
         )
         text = "".join(block.text for block in response.content if block.type == "text")
-        return self._parse(text)
+        return _parse(text)
 
-    def _parse(self, text: str) -> Decision:
-        match = _TAG_RE.search(text)
-        if not match:
-            return Decision(reasoning=text.strip(), updated_notes="", command="look")
-        reasoning, notes, command = (group.strip() for group in match.groups())
-        return Decision(reasoning=reasoning, updated_notes=notes, command=command)
+
+class OllamaAgent:
+    """Ollama-backed agent - for testing against a local/remote model
+    without spending Anthropic API calls. Talks to Ollama's native
+    /api/chat endpoint.
+    """
+
+    def __init__(self, host: str, model: str, max_tokens: int = 1024, timeout: float = 120.0) -> None:
+        self.host = host.rstrip("/")
+        self.model = model
+        self.max_tokens = max_tokens
+        self.client = httpx.Client(timeout=timeout)
+
+    def decide(self, game_output: str, memory: Memory) -> Decision:
+        response = self.client.post(
+            f"{self.host}/api/chat",
+            json={
+                "model": self.model,
+                "stream": False,
+                "options": {"num_predict": self.max_tokens},
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": _user_message(game_output, memory)},
+                ],
+            },
+        )
+        response.raise_for_status()
+        text = response.json()["message"]["content"]
+        return _parse(text)
