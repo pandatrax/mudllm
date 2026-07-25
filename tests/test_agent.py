@@ -2,29 +2,19 @@ from mudllm.agent import _parse
 
 
 def test_parses_well_formed_response():
-    text = (
-        "<reasoning>\nLooks quiet here.\n</reasoning>\n"
-        "<notes>\nIn the village square.\n</notes>\n"
-        "<command>\nlook\n</command>"
-    )
+    text = "**Thinking:** Looks quiet here.\n\n**Command:** `look`"
     decision = _parse(text)
     assert decision.reasoning == "Looks quiet here."
-    assert decision.updated_notes == "In the village square."
     assert decision.command == "look"
 
 
-def test_recovers_command_when_opening_reasoning_tag_is_missing():
-    text = (
-        "reasoning\nLooks quiet here.\n</reasoning>\n"
-        "<notes>\nIn the village square.\n</notes>\n"
-        "<command>\nread sign\n</command>"
-    )
+def test_recovers_command_when_closing_backtick_is_missing():
+    text = "**Thinking:** Looks quiet here, a sign is nearby.\n\n**Command:** `read"
     decision = _parse(text)
-    assert decision.command == "read sign"
-    assert decision.updated_notes == "In the village square."
+    assert decision.command == "read"
+    assert decision.reasoning == "Looks quiet here, a sign is nearby."
 
 
-def test_falls_back_to_look_when_no_command_tag_present():
-    decision = _parse("reasoning\nsome text\nnotes\nsome notes\ncommand\nread sign")
+def test_falls_back_to_look_when_no_command_present():
+    decision = _parse("**Thinking:** just musing, no command here")
     assert decision.command == "look"
-    assert decision.updated_notes == ""

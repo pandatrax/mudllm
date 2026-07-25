@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 
 from dotenv import load_dotenv
@@ -10,19 +11,68 @@ from .memory import Memory
 from .telnet_client import TelnetClient
 from .transcript import Transcript, Turn
 
+_PAGER_PROMPT_RE = re.compile(r"\d{1,3}%[:)]|press enter", re.IGNORECASE)
+
+# Server chatter that's not meaningful gameplay content and just wastes
+# context / confuses the model - e.g. the agent has no use for periodic
+# autosave notices and shouldn't be reacting to them.
+_NOISE_RE = re.compile(r"Autosaving\.\.\.(?:\x1b\[[0-9;]*m)*\r?\n?")
+
+
+def _strip_noise(text: str) -> str:
+    return _NOISE_RE.sub("", text)
+
+_BASIC_HELP = """\
+# Basic player commands:
+
+* look      - get a view of your environment
+* inventory - take stock of your possessions
+* stat      - your health and statistics
+* score     - your overall ranking and information
+
+## Dealing with objects:
+* `look at` or `look in`
+* `get`, `drop`, `put` or `give`
+* `open` or `close`
+* `read`
+* `wield`, `unwield`, `wear` or `remove`
+
+## Moving around:
+* `n`, `s`, `e`, `w`, `ne`, `nw`, `se`, `sw`, `u` or `d`
+* `enter`, `go out`, `climb up`, `climb down` or `jump down`
+* `crawl` or `fly`
+
+See also: help help
+"""
+
 
 def login(client: TelnetClient, config: Config) -> str:
     """Send the character name and password. The exact prompts a MUD
     sends before this point vary, so this just waits for the initial
     banter to settle, then sends both lines - adjust the pauses/prompts
     here if your MUD's login sequence looks different.
+
+    Only the post-login screen is returned, not the banner or the
+    name/password prompts - the agent never decides the login (config
+    supplies the credentials directly), so showing it that exchange
+    just confused it into thinking it still needed to pick a name and
+    sending "name ..." as if it were a real gameplay command.
     """
-    banner = client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
+    client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
     client.send_line(config.character_name)
-    banner += client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
+    client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
     client.send_line(config.character_password)
-    banner += client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
-    return banner
+    game_output = client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
+
+    # A tall screen height stops Dead Souls' pager from ever kicking in
+    # (confirmed: even "help commands", which used to page, prints in
+    # one shot after this) - simpler and more reliable than reacting to
+    # pager prompts after the fact. The acknowledgement isn't shown to
+    # the agent, it's just session setup, not gameplay.
+    client.send_line("screen 79 9999")
+    client.read_until_quiet(quiet_seconds=1.0, overall_timeout=10.0)
+
+    return _strip_noise(game_output)
 
 
 def build_agent(config: Config) -> Agent | OllamaAgent:
@@ -46,9 +96,18 @@ def run(config: Config) -> None:
     client = TelnetClient(config.mud_host, config.mud_port)
     client.connect()
     try:
-        game_output = login(client, config)
+        game_output = f"{_BASIC_HELP}\n{login(client, config)}"
         turn_number = 0
         while True:
+            if _PAGER_PROMPT_RE.search(game_output):
+                print("\n[pager] auto-dismissing with 'q'")
+                client.send_line("q")
+                game_output = client.read_until_quiet(
+                    quiet_seconds=config.quiet_period_seconds,
+                    overall_timeout=config.read_timeout_seconds,
+                )
+                continue
+
             turn_number += 1
             decision = agent.decide(game_output, memory)
             print(f"\n--- Turn {turn_number} ---")
@@ -56,8 +115,8 @@ def run(config: Config) -> None:
             print(f"[thinking] {decision.reasoning}")
             print(f"> {decision.command}")
 
-            if decision.updated_notes:
-                memory.notes = decision.updated_notes
+            if decision.reasoning:
+                memory.notes = decision.reasoning
             memory.add_turn(decision.command, game_output)
             transcript.record(
                 Turn(
@@ -69,9 +128,11 @@ def run(config: Config) -> None:
             )
 
             client.send_line(decision.command)
-            game_output = client.read_until_quiet(
-                quiet_seconds=config.quiet_period_seconds,
-                overall_timeout=config.read_timeout_seconds,
+            game_output = _strip_noise(
+                client.read_until_quiet(
+                    quiet_seconds=config.quiet_period_seconds,
+                    overall_timeout=config.read_timeout_seconds,
+                )
             )
     finally:
         client.close()

@@ -34,10 +34,16 @@ something works, and update that section as things get fixed.
   into the name buffer and garbles login - see git history for how this
   was found. Do not reach for the standard library's `telnetlib` - it's
   removed as of Python 3.13, which is why this exists at all.
-- `agent.py` - the Claude-backed decision loop. Asks for reasoning +
-  updated notes + exactly one command per turn, parsed out of a simple
-  `<reasoning>/<notes>/<command>` tagged format (regex-parsed, not tool
-  calls - keep it that simple unless there's a real reason not to).
+- `agent.py` - the Claude-backed decision loop. Asks for a `**Thinking:**` /
+  `**Command:**` markdown response (regex-parsed, not tool calls - keep
+  it that simple unless there's a real reason not to). Thinking does
+  double duty as both the displayed reasoning and the running notes fed
+  back next turn - there's no separate notes field. Parsing pulls
+  `**Command:**` out independently of `**Thinking:**` and tolerates a
+  missing closing backtick, since local models via `OllamaAgent` have
+  been observed stopping generation right after the command with no
+  closing punctuation (a genuine model choice, not a truncation - check
+  Ollama's `done_reason`/`eval_count` before assuming otherwise).
 - `memory.py` - the agent's scratchpad. `notes` gets replaced wholesale
   each turn (the model rewrites its own notes), not appended to; only a
   bounded window of recent turns is kept verbatim. This is the mechanism
@@ -77,7 +83,7 @@ rediscover on its own.
 ## Known rough edges (see README for the live list)
 
 Don't assume these are fixed without checking: login is currently a
-fixed-timeout guess rather than real prompt matching; there's no
-handling yet for pagers ("press enter to continue") or yes/no prompts
-that aren't a normal command; the bug-catching log-tailing integration
-doesn't exist yet.
+fixed-timeout guess rather than real prompt matching; pagers are
+auto-dismissed with `q` (see `cli.run()`'s `_PAGER_PROMPT_RE` check) but
+yes/no prompts and other non-command prompts still aren't handled; the
+bug-catching log-tailing integration doesn't exist yet.
