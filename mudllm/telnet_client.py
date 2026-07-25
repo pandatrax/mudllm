@@ -18,10 +18,14 @@ _TWO_BYTE_CMDS = {DONT, DO, WONT, WILL}
 class TelnetClient:
     """A minimal, dependency-free telnet client.
 
-    Refuses every option negotiation the server offers (DO -> WONT,
-    WILL -> DONT) rather than implementing real telnet options - good
-    enough for a plain-text MUD session where we only care about the
-    line-based game output.
+    Strips every option negotiation the server offers (DO/WILL/SB...SE)
+    out of the stream and otherwise ignores it - no WONT/DONT replies are
+    sent back. Dead Souls' FluffOS driver doesn't cleanly separate
+    telnet protocol bytes from raw line input while it's reading the
+    "what name do you wish?" prompt, so a reply sent around then gets
+    appended into the name buffer instead of being consumed as protocol
+    - garbling the login. Silently ignoring negotiation avoids that
+    while still working fine for a plain-text-only session.
     """
 
     def __init__(self, host: str, port: int) -> None:
@@ -62,7 +66,6 @@ class TelnetClient:
     def _strip_negotiation(self, data: bytes) -> str:
         self._raw_buffer += data
         clean = bytearray()
-        replies = bytearray()
         buf = self._raw_buffer
         i = 0
         while i < len(buf):
@@ -82,10 +85,6 @@ class TelnetClient:
             elif cmd in _TWO_BYTE_CMDS:
                 if i + 2 >= len(buf):
                     break
-                option = buf[i + 2]
-                reply_cmd = WONT if cmd == DO else DONT if cmd == WILL else None
-                if reply_cmd is not None:
-                    replies += bytes([IAC, reply_cmd, option])
                 i += 3
             elif cmd == SB:
                 end = buf.find(bytes([IAC, SE]), i + 2)
@@ -96,8 +95,6 @@ class TelnetClient:
                 i += 2
 
         self._raw_buffer = buf[i:]
-        if replies:
-            self._send(bytes(replies))
         return clean.decode("utf-8", errors="replace")
 
     def read_until_quiet(self, quiet_seconds: float = 0.5, overall_timeout: float = 30.0) -> str:

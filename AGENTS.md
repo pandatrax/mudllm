@@ -24,10 +24,15 @@ something works, and update that section as things get fixed.
 
 ## Architecture
 
-- `telnet_client.py` - raw-socket telnet client. Refuses every option
-  negotiation the server offers (DO -> WONT, WILL -> DONT) rather than
-  implementing real telnet options, since we only need a plain text
-  stream. Do not reach for the standard library's `telnetlib` - it's
+- `telnet_client.py` - raw-socket telnet client. Strips every option
+  negotiation the server offers out of the stream and ignores it
+  (no WONT/DONT replies) rather than implementing real telnet options,
+  since we only need a plain text stream. Replies are intentionally
+  not sent: Dead Souls' FluffOS driver doesn't cleanly separate telnet
+  protocol bytes from raw line input while it's reading the "what name
+  do you wish?" prompt, so a reply sent around then gets echoed back
+  into the name buffer and garbles login - see git history for how this
+  was found. Do not reach for the standard library's `telnetlib` - it's
   removed as of Python 3.13, which is why this exists at all.
 - `agent.py` - the Claude-backed decision loop. Asks for reasoning +
   updated notes + exactly one command per turn, parsed out of a simple

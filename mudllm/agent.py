@@ -32,7 +32,9 @@ The single command to type next. Just the command, no quotes.
 </command>
 """
 
-_TAG_RE = re.compile(r"<reasoning>(.*?)</reasoning>.*?<notes>(.*?)</notes>.*?<command>(.*?)</command>", re.DOTALL)
+_REASONING_RE = re.compile(r"<reasoning>(.*?)</reasoning>", re.DOTALL)
+_NOTES_RE = re.compile(r"<notes>(.*?)</notes>", re.DOTALL)
+_COMMAND_RE = re.compile(r"<command>(.*?)</command>", re.DOTALL)
 
 
 @dataclass
@@ -51,11 +53,17 @@ def _user_message(game_output: str, memory: Memory) -> str:
 
 
 def _parse(text: str) -> Decision:
-    match = _TAG_RE.search(text)
-    if not match:
+    command_match = _COMMAND_RE.search(text)
+    if not command_match:
         return Decision(reasoning=text.strip(), updated_notes="", command="look")
-    reasoning, notes, command = (group.strip() for group in match.groups())
-    return Decision(reasoning=reasoning, updated_notes=notes, command=command)
+
+    reasoning_match = _REASONING_RE.search(text)
+    reasoning = reasoning_match.group(1).strip() if reasoning_match else text[: command_match.start()].strip()
+
+    notes_match = _NOTES_RE.search(text)
+    notes = notes_match.group(1).strip() if notes_match else ""
+
+    return Decision(reasoning=reasoning, updated_notes=notes, command=command_match.group(1).strip())
 
 
 class Agent:
@@ -83,7 +91,7 @@ class OllamaAgent:
     /api/chat endpoint.
     """
 
-    def __init__(self, host: str, model: str, max_tokens: int = 1024, timeout: float = 120.0) -> None:
+    def __init__(self, host: str, model: str, max_tokens: int = 1024, timeout: float = 600.0) -> None:
         self.host = host.rstrip("/")
         self.model = model
         self.max_tokens = max_tokens
