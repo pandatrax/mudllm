@@ -1,0 +1,56 @@
+# mudllm
+
+Claude plays [Dead Souls](https://github.com/pandatrax/dead-souls), an LPMud.
+A small telnet harness that lets an LLM adventure through the game as a
+normal player: it reads room descriptions and messages, decides what to
+type next, and keeps a running scratchpad of what it's learned about the
+world so it can play coherently over a long session.
+
+As a side effect, since it exercises the game in ways manual testing
+doesn't always reach, it's also a reasonable way to shake loose real bugs -
+that's how several issues in the mudlib itself were found.
+
+## Setup
+
+```
+pip install -e .
+```
+
+Set these in the environment (or a `.env` file, loaded automatically):
+
+```
+MUD_HOST=localhost
+MUD_PORT=6666
+MUD_CHARACTER_NAME=...
+MUD_CHARACTER_PASSWORD=...
+ANTHROPIC_API_KEY=...
+```
+
+Use a dedicated, disposable player character, not an admin/creator
+account - the agent plays as a normal adventurer and shouldn't have
+creator commands available to it.
+
+## Running
+
+```
+mudllm
+```
+
+Each turn is printed live, and the full session is written to
+`transcripts/<timestamp>.md` (a readable "screenplay" of what happened)
+and `transcripts/<timestamp>.jsonl` (structured, for later processing).
+
+## Status
+
+This is a first-pass scaffold, not a finished harness. Known rough edges
+worth revisiting:
+
+- `cli.login()` sends the character name and password after a fixed quiet
+  period rather than actually matching the login prompts - works if Dead
+  Souls' prompts show up within the timeout, but isn't robust to a
+  different login sequence.
+- No log-diffing/bug-catching integration yet (tailing the mudlib's
+  `log/runtime` for new warnings/errors correlated with what the agent
+  just did).
+- No handling yet for the game asking a yes/no question, a pager
+  ("press enter to continue"), or similar non-command prompts.

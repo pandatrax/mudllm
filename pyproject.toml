@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mudllm"
+version = "0.1.0"
+description = "An LLM plays Dead Souls: a telnet harness that lets Claude adventure through an LPMud"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=0.40.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+mudllm = "mudllm.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mudllm"]
