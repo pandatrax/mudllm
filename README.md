@@ -38,7 +38,7 @@ Ollama server instead:
 ```
 MUDLLM_BACKEND=ollama
 MUDLLM_OLLAMA_HOST=http://192.168.1.182:11434
-MUDLLM_OLLAMA_MODEL=qwen2.5:7b
+MUDLLM_OLLAMA_MODEL=llama3.2:3b
 ```
 
 `ANTHROPIC_API_KEY` isn't needed in this mode. Model quality varies a lot
