@@ -18,7 +18,7 @@ class Config:
     max_tokens: int = 1024
 
     ollama_host: str = "http://localhost:11434"
-    ollama_model: str = "qwen2.5:7b"
+    ollama_model: str = "llama3.2:3b"
 
     quiet_period_seconds: float = 0.5
     read_timeout_seconds: float = 30.0
